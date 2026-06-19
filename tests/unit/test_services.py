@@ -6,9 +6,11 @@ from types import SimpleNamespace
 
 from django.conf import settings
 from django.contrib.gis.geos import Point
+import pytest
 
-from fuel_route import services
-from fuel_route.station_matching import MatchedStation
+from fuel_route.application import route_service as services
+from fuel_route.application.route_service import FuelRouteUpstreamError
+from fuel_route.domain.station_matching import MatchedStation
 
 
 def test_geocoder_uses_runtime_settings(monkeypatch):
@@ -125,3 +127,33 @@ def test_build_route_result_threads_route_profile_into_cache_and_router(monkeypa
     assert captured["route_profile"] == "cycling-regular"
     assert events[-1][0] == "fuel_route_result_created"
     assert events[-1][1]["extra"]["route_profile"] == "cycling-regular"
+
+
+def test_build_route_result_wraps_upstream_failure(monkeypatch):
+    monkeypatch.setattr(services, "geocode_query", lambda query: (_ for _ in ()).throw(LookupError("No geocode result")))
+
+    with pytest.raises(FuelRouteUpstreamError, match="No geocode result"):
+        services.build_route_result(start="Dallas, TX", finish="Austin, TX", mpg=10, max_range_miles=500)
+
+
+def test_build_route_result_rejects_unreachable_route(monkeypatch):
+    monkeypatch.setattr(services, "geocode_query", lambda query: (Point(0, 0, srid=4326), {"provider": "ors"}))
+    monkeypatch.setattr(
+        services,
+        "get_or_create_route_cache",
+        lambda *args, **kwargs: SimpleNamespace(
+            route_geometry=SimpleNamespace(coords=((0, 0), (1, 1))),
+            distance_miles=900,
+            route_geojson={"type": "FeatureCollection", "features": []},
+        ),
+    )
+    monkeypatch.setattr(services, "match_stations_along_route", lambda queryset, route_line, corridor_miles: [])
+    monkeypatch.setattr(
+        services,
+        "greedy_fuel_plan",
+        lambda **kwargs: SimpleNamespace(total_fuel_cost=0, stops=[], exhausted_range=True),
+    )
+    monkeypatch.setattr(services.FuelRouteResult.objects, "create", lambda **kwargs: None)
+
+    with pytest.raises(services.FuelRoutePlanningError, match="available range"):
+        services.build_route_result(start="Dallas, TX", finish="Austin, TX", mpg=10, max_range_miles=500)

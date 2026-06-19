@@ -1,7 +1,7 @@
 from django.core.management.base import BaseCommand
 
 from fuel_route.models import FuelStation
-from fuel_route.services import geocode_query
+from fuel_route.application.route_service import geocode_query
 
 
 def build_geocode_queries(station):

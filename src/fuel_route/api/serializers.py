@@ -59,6 +59,114 @@ US_STATE_CODES = {
     "DC",
 }
 
+US_STATE_NAMES = {
+    "ALABAMA": "AL",
+    "ALASKA": "AK",
+    "ARIZONA": "AZ",
+    "ARKANSAS": "AR",
+    "CALIFORNIA": "CA",
+    "COLORADO": "CO",
+    "CONNECTICUT": "CT",
+    "DELAWARE": "DE",
+    "FLORIDA": "FL",
+    "GEORGIA": "GA",
+    "HAWAII": "HI",
+    "IDAHO": "ID",
+    "ILLINOIS": "IL",
+    "INDIANA": "IN",
+    "IOWA": "IA",
+    "KANSAS": "KS",
+    "KENTUCKY": "KY",
+    "LOUISIANA": "LA",
+    "MAINE": "ME",
+    "MARYLAND": "MD",
+    "MASSACHUSETTS": "MA",
+    "MICHIGAN": "MI",
+    "MINNESOTA": "MN",
+    "MISSISSIPPI": "MS",
+    "MISSOURI": "MO",
+    "MONTANA": "MT",
+    "NEBRASKA": "NE",
+    "NEVADA": "NV",
+    "NEW HAMPSHIRE": "NH",
+    "NEW JERSEY": "NJ",
+    "NEW MEXICO": "NM",
+    "NEW YORK": "NY",
+    "NORTH CAROLINA": "NC",
+    "NORTH DAKOTA": "ND",
+    "OHIO": "OH",
+    "OKLAHOMA": "OK",
+    "OREGON": "OR",
+    "PENNSYLVANIA": "PA",
+    "RHODE ISLAND": "RI",
+    "SOUTH CAROLINA": "SC",
+    "SOUTH DAKOTA": "SD",
+    "TENNESSEE": "TN",
+    "TEXAS": "TX",
+    "UTAH": "UT",
+    "VERMONT": "VT",
+    "VIRGINIA": "VA",
+    "WASHINGTON": "WA",
+    "WEST VIRGINIA": "WV",
+    "WISCONSIN": "WI",
+    "WYOMING": "WY",
+    "DISTRICT OF COLUMBIA": "DC",
+}
+
+NON_US_COUNTRY_TOKENS = {
+    "CANADA",
+    "MEXICO",
+    "UNITED KINGDOM",
+    "UK",
+    "GREAT BRITAIN",
+    "ENGLAND",
+    "SCOTLAND",
+    "WALES",
+    "IRELAND",
+    "FRANCE",
+    "GERMANY",
+    "SPAIN",
+    "ITALY",
+    "BRAZIL",
+    "ARGENTINA",
+    "COLOMBIA",
+    "PERU",
+    "CHILE",
+    "JAPAN",
+    "CHINA",
+    "INDIA",
+    "AUSTRALIA",
+}
+
+NON_US_REGION_TOKENS = {
+    "AB",
+    "ALBERTA",
+    "BC",
+    "BRITISH COLUMBIA",
+    "MB",
+    "MANITOBA",
+    "NB",
+    "NEW BRUNSWICK",
+    "NL",
+    "NEWFOUNDLAND AND LABRADOR",
+    "NS",
+    "NOVA SCOTIA",
+    "NT",
+    "NORTHWEST TERRITORIES",
+    "NU",
+    "NUNAVUT",
+    "ON",
+    "ONTARIO",
+    "PE",
+    "PRINCE EDWARD ISLAND",
+    "QC",
+    "QUEBEC",
+    "SK",
+    "SASKATCHEWAN",
+    "YT",
+    "YUKON",
+}
+
 
 class FuelRouteRequestSerializer(serializers.Serializer):
     start = serializers.CharField()
@@ -73,8 +181,17 @@ class FuelRouteRequestSerializer(serializers.Serializer):
             return normalized
 
         parts = [part.strip() for part in normalized.split(",") if part.strip()]
-        if len(parts) < 2 or parts[-1].upper() not in US_STATE_CODES:
-            raise serializers.ValidationError(f"{field_name} must be a US location")
+        if len(parts) == 1:
+            location_hint = parts[0].upper()
+            if location_hint in NON_US_COUNTRY_TOKENS or location_hint in NON_US_REGION_TOKENS:
+                raise serializers.ValidationError(f"{field_name} must be a US location")
+            return normalized
+        if len(parts) >= 2:
+            location_hint = parts[-1].upper()
+            if location_hint in NON_US_COUNTRY_TOKENS or location_hint in NON_US_REGION_TOKENS:
+                raise serializers.ValidationError(f"{field_name} must be a US location")
+            if location_hint in US_STATE_CODES or location_hint in US_STATE_NAMES:
+                return normalized
         return normalized
 
     def validate_start(self, value: str) -> str:

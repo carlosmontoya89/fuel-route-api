@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from django.contrib.gis.geos import LineString, Point
 
-from fuel_route.station_matching import match_stations_along_route
+from fuel_route.domain.station_matching import match_stations_along_route
 
 
 @dataclass

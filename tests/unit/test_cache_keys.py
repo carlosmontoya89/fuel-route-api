@@ -1,4 +1,4 @@
-from fuel_route.cache_keys import location_cache_key, route_cache_key
+from fuel_route.domain.cache_keys import location_cache_key, route_cache_key
 
 
 def test_route_key_is_deterministic():

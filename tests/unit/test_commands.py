@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 from io import StringIO
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -62,37 +61,41 @@ class FakeStationQuerySet:
         return iter(self._stations)
 
 
-def test_import_command_tracks_duplicates_and_non_us_rows(tmp_path, monkeypatch):
+def test_import_command_tracks_assessment_csv_headers(tmp_path, monkeypatch):
     csv_path = tmp_path / "fuel.csv"
     csv_path.write_text(
         "\n".join(
-            [
-                "OPIS_ID,NAME,ADDRESS_1,CITY,STATE,ZIP,COUNTRY,PRICE",
-                "A1,Alpha,1 Main,Dallas,TX,75201,US,3.50",
-                "A1,Alpha Dup,1 Main,Dallas,TX,75201,US,3.60",
-                "B2,Beta,9 King,Toronto,ON,M5H 2N2,CA,4.10",
-                "C3,Gamma,3 Main,Miami,FL,33101,US,not-a-number",
+                [
+                    "OPIS Truckstop ID,Truckstop Name,Address,City,State,Rack ID,Retail Price",
+                    '7,WOODSHED OF BIG CABIN,"I-44, EXIT 283 & US-69",Big Cabin,OK,307,3.00733333',
+                    '7,WOODSHED OF BIG CABIN DUP,"I-44, EXIT 283 & US-69",Big Cabin,OK,307,3.10733333',
+                    '9,KWIK TRIP #796,"I-94, EXIT 143 & US-12 & SR-21",Tomah,WI,420,3.28733333',
+                    '20,PILOT TRAVEL CENTER #1243,"I-8, EXIT 119 & SR-85",Gila Bend,AZ,930,not-a-number',
+                    ',MISSING ID,"I-8, EXIT 119 & SR-85",Gila Bend,AZ,930,3.899',
             ]
         ),
         encoding="utf-8",
     )
 
-    import_rows = []
+    import_rows = {}
     station_records = {}
 
-    def create_import_row(**kwargs):
-        import_rows.append(kwargs)
-        return SimpleNamespace(**kwargs)
+    def import_row_update_or_create(*, source_file, opis_id, defaults):
+        key = (source_file, opis_id)
+        created = key not in import_rows
+        payload = {"source_file": source_file, "opis_id": opis_id, **defaults}
+        import_rows[key] = SimpleNamespace(**payload)
+        return import_rows[key], created
 
-    def update_or_create(*, opis_id, defaults):
+    def station_update_or_create(*, opis_id, defaults):
         created = opis_id not in station_records
         payload = dict(defaults)
         station = SimpleNamespace(opis_id=opis_id, **payload)
         station_records[opis_id] = station
         return station, created
 
-    monkeypatch.setattr(import_cmd.FuelStationImportRow, "objects", SimpleNamespace(create=create_import_row), raising=False)
-    monkeypatch.setattr(import_cmd.FuelStation, "objects", SimpleNamespace(update_or_create=update_or_create), raising=False)
+    monkeypatch.setattr(import_cmd.FuelStationImportRow, "objects", SimpleNamespace(update_or_create=import_row_update_or_create), raising=False)
+    monkeypatch.setattr(import_cmd.FuelStation, "objects", SimpleNamespace(update_or_create=station_update_or_create), raising=False)
 
     out = StringIO()
     call_command("import_fuel_prices", str(csv_path), stdout=out)
@@ -100,9 +103,10 @@ def test_import_command_tracks_duplicates_and_non_us_rows(tmp_path, monkeypatch)
     assert "imported=2" in out.getvalue()
     assert "duplicates=1" in out.getvalue()
     assert "invalid_prices=1" in out.getvalue()
-    assert station_records["A1"].is_active is True
-    assert station_records["B2"].is_active is False
-    assert len(import_rows) == 3
+    assert "skipped=1" in out.getvalue()
+    assert station_records["7"].is_active is True
+    assert station_records["9"].is_active is True
+    assert len(import_rows) == 2
 
 
 def test_geocode_command_uses_fallback_and_marks_approximate(monkeypatch):

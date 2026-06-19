@@ -1,5 +1,6 @@
 import csv
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
@@ -7,7 +8,14 @@ from fuel_route.models import FuelStation, FuelStationImportRow
 
 
 def normalize_headers(row):
-    return {str(k).strip().upper(): (v or "").strip() for k, v in row.items()}
+    normalized = {str(k).strip().upper(): (v or "").strip() for k, v in row.items()}
+    header_aliases = {
+        "OPIS TRUCKSTOP ID": "OPIS_ID",
+        "TRUCKSTOP NAME": "NAME",
+        "ADDRESS": "ADDRESS_1",
+        "RETAIL PRICE": "PRICE",
+    }
+    return {header_aliases.get(key, key): value for key, value in normalized.items()}
 
 
 def parse_decimal(value: str | None) -> Decimal:
@@ -23,7 +31,7 @@ class Command(BaseCommand):
         parser.add_argument("csv_path")
 
     def handle(self, *args, **options):
-        csv_path = options["csv_path"]
+        csv_path = str(Path(options["csv_path"]).expanduser().resolve())
         imported = duplicates = invalid_prices = skipped = active = 0
 
         with open(csv_path, newline="", encoding="utf-8") as handle:
@@ -40,12 +48,14 @@ class Command(BaseCommand):
                 except (InvalidOperation, TypeError):
                     invalid_prices += 1
                     continue
-                import_row = FuelStationImportRow.objects.create(
+                import_row, _ = FuelStationImportRow.objects.update_or_create(
                     source_file=csv_path,
                     opis_id=opis_id,
-                    raw_row=raw,
-                    country_code=country,
-                    is_active=country == "US",
+                    defaults={
+                        "raw_row": raw,
+                        "country_code": country,
+                        "is_active": country == "US",
+                    },
                 )
                 station_defaults = {
                     "name": raw.get("NAME") or opis_id,

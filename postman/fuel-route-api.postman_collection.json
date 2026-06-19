@@ -1,0 +1,85 @@
+{
+  "info": {
+    "_postman_id": "c1d89d6b-0a8d-4e85-8f0c-7d8a2d7b5f01",
+    "name": "Fuel Route API",
+    "description": "Postman collection for the Fuel Route API.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET /healthz",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{protocol}}://{{host}}:{{port}}/healthz",
+              "protocol": "{{protocol}}",
+              "host": ["{{host}}"],
+              "port": "{{port}}",
+              "path": ["healthz"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Fuel Route",
+      "item": [
+        {
+          "name": "POST /api/v1/fuel-route/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"start\": \"Dallas, TX\",\n  \"finish\": \"Austin, TX\",\n  \"mpg\": 10,\n  \"max_range_miles\": 500,\n  \"route_profile\": \"driving-car\"\n}"
+            },
+            "url": {
+              "raw": "{{protocol}}://{{host}}:{{port}}/api/v1/fuel-route/",
+              "protocol": "{{protocol}}",
+              "host": ["{{host}}"],
+              "port": "{{port}}",
+              "path": ["api", "v1", "fuel-route", ""]
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/fuel-route/results/:result_id/",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{protocol}}://{{host}}:{{port}}/api/v1/fuel-route/results/{{result_id}}/",
+              "protocol": "{{protocol}}",
+              "host": ["{{host}}"],
+              "port": "{{port}}",
+              "path": ["api", "v1", "fuel-route", "results", "{{result_id}}", ""]
+            }
+          }
+        },
+        {
+          "name": "GET /api/v1/fuel-route/results/:result_id.geojson",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{protocol}}://{{host}}:{{port}}/api/v1/fuel-route/results/{{result_id}}.geojson",
+              "protocol": "{{protocol}}",
+              "host": ["{{host}}"],
+              "port": "{{port}}",
+              "path": ["api", "v1", "fuel-route", "results", "{{result_id}}.geojson"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

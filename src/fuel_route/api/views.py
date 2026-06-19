@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from fuel_route.api.serializers import FuelRouteRequestSerializer, FuelRouteResponseSerializer, build_fuel_route_response_payload
-from fuel_route.application.route_service import FuelRoutePlanningError, build_route_result
+from fuel_route.application.route_service import FuelRoutePlanningError, FuelRouteUpstreamError, build_route_result
 from fuel_route.models import FuelRouteResult
 
 
@@ -23,9 +23,7 @@ class FuelRouteAPIView(APIView):
                 max_range_miles=serializer.validated_data["max_range_miles"],
                 route_profile=serializer.validated_data["route_profile"],
             )
-        except ValueError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
-        except (FuelRoutePlanningError, RuntimeError, LookupError) as exc:
+        except (FuelRoutePlanningError, FuelRouteUpstreamError) as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         payload = build_fuel_route_response_payload(result)
         response_serializer = FuelRouteResponseSerializer(payload)

@@ -4,21 +4,25 @@ import logging
 from decimal import Decimal
 from typing import Any
 
-from django.contrib.gis.geos import LineString, Point
 from django.conf import settings
+from django.contrib.gis.geos import LineString, Point
 from django.db import transaction
 
-from .cache_keys import location_cache_key, normalize_text, route_cache_key
-from .clients import OpenRouteServiceGeocoder, OpenRouteServiceRouter
-from .models import FuelRouteResult, FuelRouteStop, FuelStation, LocationCache, RouteCache
-from .optimizer import greedy_fuel_plan
-from .station_matching import MatchedStation, match_stations_along_route
+from fuel_route.domain.cache_keys import location_cache_key, normalize_text, route_cache_key
+from fuel_route.domain.optimizer import greedy_fuel_plan
+from fuel_route.domain.station_matching import MatchedStation, match_stations_along_route
+from fuel_route.infrastructure.ors import OpenRouteServiceGeocoder, OpenRouteServiceRouter
+from fuel_route.models import FuelRouteResult, FuelRouteStop, FuelStation, LocationCache, RouteCache
 
 
 logger = logging.getLogger(__name__)
 
 
 class FuelRoutePlanningError(Exception):
+    pass
+
+
+class FuelRouteUpstreamError(Exception):
     pass
 
 
@@ -220,9 +224,12 @@ def build_route_result(
     max_range_miles: Decimal,
     route_profile: str = "driving-car",
 ) -> FuelRouteResult:
-    start_point, start_meta = geocode_query(start)
-    finish_point, finish_meta = geocode_query(finish)
-    route_cache = get_or_create_route_cache(start_point, finish_point, start, finish, route_profile=route_profile)
+    try:
+        start_point, start_meta = geocode_query(start)
+        finish_point, finish_meta = geocode_query(finish)
+        route_cache = get_or_create_route_cache(start_point, finish_point, start, finish, route_profile=route_profile)
+    except (RuntimeError, LookupError) as exc:
+        raise FuelRouteUpstreamError(str(exc)) from exc
 
     route_line = route_cache.route_geometry
     stations = match_stations_along_route(FuelStation.objects.all(), route_line, corridor_miles=25.0)
@@ -233,6 +240,8 @@ def build_route_result(
         start_price=Decimal("0.00"),
         stations=build_optimizer_station_payloads(stations),
     )
+    if plan.exhausted_range:
+        raise FuelRoutePlanningError("Route cannot be completed within the available range")
     metadata = build_route_metadata(
         start_meta=start_meta,
         finish_meta=finish_meta,

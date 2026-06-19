@@ -9,6 +9,7 @@ import pytest
 from django.test import Client
 
 from fuel_route.api import views
+from fuel_route.application.route_service import FuelRouteUpstreamError
 
 
 @dataclass
@@ -70,11 +71,11 @@ def test_post_fuel_route_validation_failure():
 def test_post_fuel_route_rejects_blank_and_non_us_inputs():
     response = Client().post(
         "/api/v1/fuel-route/",
-        data={"start": "Toronto, ON", "finish": "Austin, TX"},
+        data={"start": "Toronto, Ontario", "finish": "Austin, TX"},
         content_type="application/json",
     )
 
-    assert response.status_code in {400, 422}
+    assert response.status_code == 400
 
 
 def test_post_fuel_route_success(monkeypatch):
@@ -134,3 +135,19 @@ def test_post_fuel_route_returns_503_on_planning_failure(monkeypatch):
 
     assert response.status_code == 503
     assert response.json()["detail"] == "planner unavailable"
+
+
+def test_post_fuel_route_returns_503_on_upstream_failure(monkeypatch):
+    def raise_error(**kwargs):
+        raise FuelRouteUpstreamError("provider unavailable")
+
+    monkeypatch.setattr(views, "build_route_result", raise_error)
+
+    response = Client().post(
+        "/api/v1/fuel-route/",
+        data={"start": "Dallas, TX", "finish": "Austin, TX"},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "provider unavailable"

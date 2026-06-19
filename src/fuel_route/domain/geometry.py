@@ -42,3 +42,4 @@ def route_mile_marker(route: LineString, station: Point) -> ProjectedRoutePoint:
 
 def shapely_line_from_coords(coords: Iterable[tuple[float, float]]) -> LineString:
     return LineString([(lon, lat) for lon, lat in coords])
+

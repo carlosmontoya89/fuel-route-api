@@ -1,6 +1,6 @@
 from shapely.geometry import LineString, Point
 
-from fuel_route.geometry import meters_to_miles, route_mile_marker, shapely_line_from_coords
+from fuel_route.domain.geometry import meters_to_miles, route_mile_marker, shapely_line_from_coords
 
 
 def test_route_mile_marker_increases_along_route():

@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from fuel_route.optimizer import greedy_fuel_plan
+from fuel_route.domain.optimizer import greedy_fuel_plan
 
 
 def test_under_range_requires_no_stops():
@@ -13,6 +13,20 @@ def test_under_range_requires_no_stops():
     )
     assert plan.stops == []
     assert plan.total_fuel_cost == Decimal("0.00")
+    assert plan.exhausted_range is False
+
+
+def test_unreachable_route_marks_exhausted_range():
+    plan = greedy_fuel_plan(
+        total_distance_miles=900,
+        mpg=10,
+        max_range_miles=500,
+        start_price=Decimal("3.50"),
+        stations=[],
+    )
+
+    assert plan.stops == []
+    assert plan.exhausted_range is True
 
 
 def test_greedy_prefers_cheaper_reachable_station():

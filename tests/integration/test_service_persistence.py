@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 from django.contrib.gis.geos import LineString, Point
 
-from fuel_route import services
+from fuel_route.application import route_service as services
 from fuel_route.models import FuelRouteResult, FuelRouteStop, FuelStation, LocationCache, RouteCache
 
 

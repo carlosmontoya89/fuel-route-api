@@ -20,3 +20,4 @@ def location_cache_key(query: str, provider: str) -> str:
     normalized = normalize_text(query)
     raw = f"{provider}:{normalized}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+

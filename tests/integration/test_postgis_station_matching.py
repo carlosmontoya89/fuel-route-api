@@ -6,7 +6,7 @@ import pytest
 from django.contrib.gis.geos import LineString, Point
 
 from fuel_route.models import FuelStation
-from fuel_route.station_matching import match_stations_along_route
+from fuel_route.domain.station_matching import match_stations_along_route
 
 
 pytestmark = pytest.mark.django_db(transaction=True)

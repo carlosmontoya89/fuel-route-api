@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import FuelRouteAPIView, FuelRouteResultDetailAPIView, FuelRouteResultGeoJSONAPIView
+from fuel_route.api.views import FuelRouteAPIView, FuelRouteResultDetailAPIView, FuelRouteResultGeoJSONAPIView
 
 urlpatterns = [
     path("fuel-route/", FuelRouteAPIView.as_view()),

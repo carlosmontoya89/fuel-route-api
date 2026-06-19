@@ -117,3 +117,4 @@ def greedy_fuel_plan(
     )
 
     return FuelPlan(total_distance_miles=total_distance_miles, total_fuel_cost=total_cost, stops=stops)
+

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from django.contrib.gis.measure import D
 from django.contrib.gis.geos import LineString, Point
 
-from .geometry import route_mile_marker, shapely_line_from_coords
+from fuel_route.domain.geometry import route_mile_marker, shapely_line_from_coords
 
 
 @dataclass(frozen=True)
@@ -44,3 +44,4 @@ def match_stations_along_route(queryset, route: LineString, corridor_miles: floa
     shapely_route = shapely_line_from_coords(route.coords)
     matches = [_match_station(station, shapely_route, corridor_miles) for station in candidates]
     return sorted([match for match in matches if match is not None], key=lambda item: item.mile_marker)
+
