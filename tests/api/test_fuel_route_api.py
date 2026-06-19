@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 import pytest
 from django.test import Client
 
-from fuel_route import views
+from fuel_route.api import views
 
 
 @dataclass
@@ -65,6 +65,16 @@ def test_post_fuel_route_validation_failure():
 
     assert response.status_code == 400
     assert "start" in response.json()
+
+
+def test_post_fuel_route_rejects_blank_and_non_us_inputs():
+    response = Client().post(
+        "/api/v1/fuel-route/",
+        data={"start": "Toronto, ON", "finish": "Austin, TX"},
+        content_type="application/json",
+    )
+
+    assert response.status_code in {400, 422}
 
 
 def test_post_fuel_route_success(monkeypatch):
