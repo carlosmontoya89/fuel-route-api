@@ -7,23 +7,80 @@ from typing import Any
 from django.conf import settings
 from django.contrib.gis.geos import LineString, Point
 from django.db import transaction
+from rest_framework.exceptions import APIException
 
 from fuel_route.domain.cache_keys import location_cache_key, normalize_text, route_cache_key
 from fuel_route.domain.optimizer import greedy_fuel_plan
 from fuel_route.domain.station_matching import MatchedStation, match_stations_along_route
-from fuel_route.infrastructure.ors import OpenRouteServiceGeocoder, OpenRouteServiceRouter
+from fuel_route.infrastructure.ors import OpenRouteServiceError, OpenRouteServiceGeocoder, OpenRouteServiceRouter
 from fuel_route.models import FuelRouteResult, FuelRouteStop, FuelStation, LocationCache, RouteCache
 
 
 logger = logging.getLogger(__name__)
 
 
-class FuelRoutePlanningError(Exception):
-    pass
+class FuelRoutePlanningError(APIException):
+    status_code = 422
+    default_detail = "The route cannot be completed within the available range."
+    default_code = "route_not_feasible"
 
 
-class FuelRouteUpstreamError(Exception):
-    pass
+class FuelRouteUpstreamError(APIException):
+    status_code = 502
+    default_detail = "OpenRouteService request failed while building the route."
+    default_code = "upstream_unavailable"
+
+    def __init__(
+        self,
+        detail=None,
+        *,
+        provider_status: int | None = None,
+        provider_message: str | None = None,
+        operation: str | None = None,
+        error_code: str | None = None,
+        retryable: bool | None = None,
+    ):
+        super().__init__(detail)
+        self.provider_status = provider_status
+        self.provider_message = provider_message
+        self.operation = operation
+        self.error_code = error_code
+        self.retryable = retryable
+
+
+class FuelRouteQuotaExceededError(FuelRouteUpstreamError):
+    status_code = 503
+    default_detail = "OpenRouteService quota exceeded while geocoding."
+    default_code = "quota_exceeded"
+
+
+class FuelRouteAuthenticationError(FuelRouteUpstreamError):
+    default_detail = "OpenRouteService authentication failed while geocoding."
+    default_code = "authentication_failed"
+
+
+class FuelRouteTimeoutError(FuelRouteUpstreamError):
+    status_code = 504
+    default_detail = "OpenRouteService request timed out while geocoding."
+    default_code = "timeout"
+
+
+def _raise_external_service_error(exc: OpenRouteServiceError) -> None:
+    exception_map = {
+        "quota_exceeded": FuelRouteQuotaExceededError,
+        "rate_limited": FuelRouteQuotaExceededError,
+        "authentication_failed": FuelRouteAuthenticationError,
+        "timeout": FuelRouteTimeoutError,
+    }
+    exception_cls = exception_map.get(exc.error_code, FuelRouteUpstreamError)
+    raise exception_cls(
+        exc.detail,
+        provider_status=exc.provider_status,
+        provider_message=exc.provider_message,
+        operation=exc.operation,
+        error_code=exc.error_code,
+        retryable=exc.retryable,
+    ) from exc
 
 
 def geocoder() -> OpenRouteServiceGeocoder:
@@ -228,6 +285,8 @@ def build_route_result(
         start_point, start_meta = geocode_query(start)
         finish_point, finish_meta = geocode_query(finish)
         route_cache = get_or_create_route_cache(start_point, finish_point, start, finish, route_profile=route_profile)
+    except OpenRouteServiceError as exc:
+        _raise_external_service_error(exc)
     except (RuntimeError, LookupError) as exc:
         raise FuelRouteUpstreamError(str(exc)) from exc
 

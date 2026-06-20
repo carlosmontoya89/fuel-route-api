@@ -15,16 +15,13 @@ class FuelRouteAPIView(APIView):
     def post(self, request):
         serializer = FuelRouteRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        try:
-            result = build_route_result(
-                start=serializer.validated_data["start"],
-                finish=serializer.validated_data["finish"],
-                mpg=serializer.validated_data["mpg"],
-                max_range_miles=serializer.validated_data["max_range_miles"],
-                route_profile=serializer.validated_data["route_profile"],
-            )
-        except (FuelRoutePlanningError, FuelRouteUpstreamError) as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        result = build_route_result(
+            start=serializer.validated_data["start"],
+            finish=serializer.validated_data["finish"],
+            mpg=serializer.validated_data["mpg"],
+            max_range_miles=serializer.validated_data["max_range_miles"],
+            route_profile=serializer.validated_data["route_profile"],
+        )
         payload = build_fuel_route_response_payload(result)
         response_serializer = FuelRouteResponseSerializer(payload)
         return Response(response_serializer.data, status=status.HTTP_200_OK)
