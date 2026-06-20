@@ -79,6 +79,25 @@ def test_post_fuel_route_rejects_blank_and_non_us_inputs():
     assert response.status_code == 400
 
 
+def test_post_fuel_route_rejects_foreign_address_before_planning(monkeypatch):
+    called = {"value": False}
+
+    def fake_build_route_result(**kwargs):
+        called["value"] = True
+        return FakeResult()
+
+    monkeypatch.setattr(views, "build_route_result", fake_build_route_result)
+
+    response = Client().post(
+        "/api/v1/fuel-route/",
+        data={"start": "10 Downing Street, London, United Kingdom", "finish": "Austin, TX"},
+        content_type="application/json",
+    )
+
+    assert response.status_code == 400
+    assert called["value"] is False
+
+
 def test_post_fuel_route_success(monkeypatch):
     fake_result = FakeResult()
     monkeypatch.setattr(views, "build_route_result", lambda **kwargs: fake_result)

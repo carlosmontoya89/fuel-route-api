@@ -1,4 +1,5 @@
 from decimal import Decimal
+import re
 
 from rest_framework import serializers
 
@@ -113,59 +114,31 @@ US_STATE_NAMES = {
     "DISTRICT OF COLUMBIA": "DC",
 }
 
-NON_US_COUNTRY_TOKENS = {
-    "CANADA",
-    "MEXICO",
-    "UNITED KINGDOM",
-    "UK",
-    "GREAT BRITAIN",
-    "ENGLAND",
-    "SCOTLAND",
-    "WALES",
-    "IRELAND",
-    "FRANCE",
-    "GERMANY",
-    "SPAIN",
-    "ITALY",
-    "BRAZIL",
-    "ARGENTINA",
-    "COLOMBIA",
-    "PERU",
-    "CHILE",
-    "JAPAN",
-    "CHINA",
-    "INDIA",
-    "AUSTRALIA",
-}
+US_STATE_PATTERN = "|".join(
+    sorted(
+        {
+            *US_STATE_CODES,
+            *US_STATE_NAMES.keys(),
+        },
+        key=len,
+        reverse=True,
+    )
+)
 
-NON_US_REGION_TOKENS = {
-    "AB",
-    "ALBERTA",
-    "BC",
-    "BRITISH COLUMBIA",
-    "MB",
-    "MANITOBA",
-    "NB",
-    "NEW BRUNSWICK",
-    "NL",
-    "NEWFOUNDLAND AND LABRADOR",
-    "NS",
-    "NOVA SCOTIA",
-    "NT",
-    "NORTHWEST TERRITORIES",
-    "NU",
-    "NUNAVUT",
-    "ON",
-    "ONTARIO",
-    "PE",
-    "PRINCE EDWARD ISLAND",
-    "QC",
-    "QUEBEC",
-    "SK",
-    "SASKATCHEWAN",
-    "YT",
-    "YUKON",
-}
+US_LOCATION_RE = re.compile(
+    rf"""
+    ^
+    \s*
+    (?P<prefix>[^,]+(?:,\s*[^,]+)*)
+    ,\s*
+    (?P<state>{US_STATE_PATTERN})
+    (?:\s+(?P<zip>\d{{5}}(?:-\d{{4}})?))?
+    (?:,\s*(?P<country>UNITED\s+STATES(?:\s+OF\s+AMERICA)?|USA|US))?
+    \s*
+    $
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
 
 
 class FuelRouteRequestSerializer(serializers.Serializer):
@@ -180,18 +153,12 @@ class FuelRouteRequestSerializer(serializers.Serializer):
         if not normalized:
             return normalized
 
-        parts = [part.strip() for part in normalized.split(",") if part.strip()]
-        if len(parts) == 1:
-            location_hint = parts[0].upper()
-            if location_hint in NON_US_COUNTRY_TOKENS or location_hint in NON_US_REGION_TOKENS:
-                raise serializers.ValidationError(f"{field_name} must be a US location")
-            return normalized
-        if len(parts) >= 2:
-            location_hint = parts[-1].upper()
-            if location_hint in NON_US_COUNTRY_TOKENS or location_hint in NON_US_REGION_TOKENS:
-                raise serializers.ValidationError(f"{field_name} must be a US location")
-            if location_hint in US_STATE_CODES or location_hint in US_STATE_NAMES:
-                return normalized
+        if not US_LOCATION_RE.fullmatch(normalized):
+            raise serializers.ValidationError(f"{field_name} must use a US address format with a state")
+
+        state_token = US_LOCATION_RE.fullmatch(normalized).group("state")  # type: ignore[union-attr]
+        if state_token.upper() not in US_STATE_CODES and state_token.upper() not in US_STATE_NAMES:
+            raise serializers.ValidationError(f"{field_name} must be a US location")
         return normalized
 
     def validate_start(self, value: str) -> str:
