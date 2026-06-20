@@ -1,0 +1,394 @@
+<title>Fuel Route API — Architecture Diagrams</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #0f1117;
+    color: #e2e8f0;
+    padding: 32px 24px 64px;
+    line-height: 1.5;
+  }
+  h1 {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: #f8fafc;
+    margin-bottom: 4px;
+  }
+  .subtitle { font-size: 0.85rem; color: #64748b; margin-bottom: 40px; }
+  h2 {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 16px;
+  }
+  .section { margin-bottom: 56px; }
+
+  /* ── ARCHITECTURE DIAGRAM ── */
+  .arch {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-width: 860px;
+  }
+  .client-row {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 2px;
+  }
+  .client-box {
+    background: #1e293b;
+    border: 1.5px solid #334155;
+    border-radius: 8px;
+    padding: 10px 28px;
+    text-align: center;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #cbd5e1;
+    min-width: 180px;
+  }
+  .arrow-down {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 24px;
+    color: #475569;
+    font-size: 1rem;
+  }
+  .layer {
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 2px;
+  }
+  .layer-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    margin-bottom: 10px;
+    opacity: 0.7;
+  }
+  .layer-items {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chip {
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .chip small {
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 400;
+    opacity: 0.65;
+    margin-top: 2px;
+  }
+
+  /* Layer colors */
+  .l-api    { background: #0f2942; border: 1px solid #1d4ed8; }
+  .l-api .layer-label { color: #60a5fa; }
+  .l-api .chip { background: #1d3a6b; color: #93c5fd; border: 1px solid #2563eb; }
+
+  .l-app    { background: #0d2d1a; border: 1px solid #16a34a; }
+  .l-app .layer-label { color: #4ade80; }
+  .l-app .chip { background: #14532d; color: #86efac; border: 1px solid #15803d; }
+
+  .l-domain { background: #2a1a0a; border: 1px solid #c2620a; }
+  .l-domain .layer-label { color: #fb923c; }
+  .l-domain .chip { background: #431a06; color: #fdba74; border: 1px solid #c2410c; }
+
+  .l-infra  { background: #1a0a2e; border: 1px solid #7c3aed; }
+  .l-infra .layer-label { color: #c084fc; }
+  .l-infra .chip { background: #2e1065; color: #e9d5ff; border: 1px solid #6d28d9; }
+
+  .l-ext    { background: #1c1720; border: 1px solid #9333ea; }
+  .l-ext .layer-label { color: #e879f9; }
+  .l-ext .chip { background: #3b0764; color: #f0abfc; border: 1px solid #a21caf; }
+
+  .l-db     { background: #0c1f2e; border: 1px solid #0e7490; }
+  .l-db .layer-label { color: #22d3ee; }
+  .l-db .chip { background: #083344; color: #67e8f9; border: 1px solid #0e7490; }
+
+  .l-bg     { background: #1a1208; border: 1px solid #ca8a04; }
+  .l-bg .layer-label { color: #fbbf24; }
+  .l-bg .chip { background: #422006; color: #fde68a; border: 1px solid #b45309; }
+
+  .bottom-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+  }
+
+  /* ── SEQUENCE DIAGRAM ── */
+  .seq-wrap { overflow-x: auto; }
+  svg.seq { display: block; }
+
+  /* Legend */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 16px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.78rem;
+    color: #94a3b8;
+  }
+  .legend-dot {
+    width: 10px; height: 10px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+</style>
+
+<h1>Fuel Route API</h1>
+<p class="subtitle">Architecture overview &amp; request flow</p>
+
+<!-- ── DIAGRAM 1: Architecture ── -->
+<div class="section">
+  <h2>Architecture Overview</h2>
+  <div class="arch">
+
+    <div class="client-row">
+      <div class="client-box">HTTP Client</div>
+    </div>
+    <div class="arrow-down">▼</div>
+
+    <!-- API Layer -->
+    <div class="layer l-api">
+      <div class="layer-label">API Layer · src/fuel_route/api/</div>
+      <div class="layer-items">
+        <div class="chip">FuelRouteAPIView<small>POST /api/v1/fuel-route/  ·  GET results/{id}</small></div>
+        <div class="chip">FuelRouteRequestSerializer<small>validates US locations, mpg, max_range</small></div>
+        <div class="chip">FuelRouteResponseSerializer<small>stops, costs, GeoJSON map, metadata</small></div>
+      </div>
+    </div>
+    <div class="arrow-down">▼</div>
+
+    <!-- Application Layer -->
+    <div class="layer l-app">
+      <div class="layer-label">Application Layer · src/fuel_route/application/</div>
+      <div class="layer-items">
+        <div class="chip">route_service<small>build_route_result()  geocode_query()  get_or_create_route_cache()</small></div>
+        <div class="chip">geocoding_service<small>geocode_pending_stations()  geocode_station()</small></div>
+      </div>
+    </div>
+    <div class="arrow-down">▼</div>
+
+    <!-- Domain Layer -->
+    <div class="layer l-domain">
+      <div class="layer-label">Domain Layer · src/fuel_route/domain/</div>
+      <div class="layer-items">
+        <div class="chip">optimizer<small>greedy_fuel_plan() — cost-optimal stop selection</small></div>
+        <div class="chip">station_matching<small>match_stations_along_route() — 25-mile corridor + mile markers</small></div>
+        <div class="chip">geometry<small>route_mile_marker()  project_geometry()  meters_to_miles()</small></div>
+      </div>
+    </div>
+    <div class="arrow-down">▼</div>
+
+    <!-- Infrastructure + External side by side -->
+    <div class="bottom-row">
+      <!-- Infrastructure -->
+      <div class="layer l-infra" style="margin-bottom:0">
+        <div class="layer-label">Infrastructure · src/fuel_route/infrastructure/</div>
+        <div class="layer-items">
+          <div class="chip">ors.py<small>ORS geocoding + directions client  error mapping</small></div>
+          <div class="chip">queue.py<small>RQ queue  Redis connection</small></div>
+        </div>
+      </div>
+      <!-- External Services -->
+      <div class="layer l-ext" style="margin-bottom:0">
+        <div class="layer-label">External Services</div>
+        <div class="layer-items">
+          <div class="chip">OpenRouteService API<small>Pelias geocoding  ORS directions (profiles)</small></div>
+          <div class="chip">Redis 7<small>RQ job queue</small></div>
+        </div>
+      </div>
+    </div>
+    <div class="arrow-down">▼</div>
+
+    <!-- DB -->
+    <div class="layer l-db">
+      <div class="layer-label">Persistence · PostgreSQL + PostGIS</div>
+      <div class="layer-items">
+        <div class="chip">FuelStation<small>location PointField (PostGIS)  geocode_status</small></div>
+        <div class="chip">LocationCache<small>query_hash → Point + confidence</small></div>
+        <div class="chip">RouteCache<small>cache_key → LineString + GeoJSON</small></div>
+        <div class="chip">FuelRouteResult<small>result_id  input_payload  optimizer_version</small></div>
+        <div class="chip">FuelRouteStop<small>stop_order  mile_marker  cost</small></div>
+      </div>
+    </div>
+
+    <!-- Background -->
+    <div style="margin-top:8px"></div>
+    <div class="layer l-bg">
+      <div class="layer-label">Background Processing</div>
+      <div class="layer-items">
+        <div class="chip">manage.py geocode_fuel_stations<small>enqueues job → returns job ID immediately</small></div>
+        <div class="chip">RQ Worker (rqworker)<small>geocode_pending_stations  3-query fallback per station</small></div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="legend" style="margin-top:20px">
+    <div class="legend-item"><div class="legend-dot" style="background:#1d4ed8"></div>API</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#16a34a"></div>Application</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#c2620a"></div>Domain</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#7c3aed"></div>Infrastructure</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#9333ea"></div>External Services</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#0e7490"></div>Persistence</div>
+    <div class="legend-item"><div class="legend-dot" style="background:#ca8a04"></div>Background Jobs</div>
+  </div>
+</div>
+
+<!-- ── DIAGRAM 2: Sequence ── -->
+<div class="section">
+  <h2>Request Flow — POST /api/v1/fuel-route/</h2>
+  <div class="seq-wrap">
+<svg class="seq" viewBox="0 0 900 660" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:900px">
+  <style>
+    .seq text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  </style>
+
+  <!-- Lifeline verticals -->
+  <line x1="55"  y1="52" x2="55"  y2="640" stroke="#1e3a5f" stroke-width="1" stroke-dasharray="4,3"/>
+  <line x1="160" y1="52" x2="160" y2="640" stroke="#1e3a5f" stroke-width="1" stroke-dasharray="4,3"/>
+  <line x1="290" y1="52" x2="290" y2="640" stroke="#1e3a5f" stroke-width="1" stroke-dasharray="4,3"/>
+  <line x1="420" y1="52" x2="420" y2="640" stroke="#1e3a5f" stroke-width="1" stroke-dasharray="4,3"/>
+  <line x1="530" y1="52" x2="530" y2="640" stroke="#1e3a5f" stroke-width="1" stroke-dasharray="4,3"/>
+  <line x1="630" y1="52" x2="630" y2="640" stroke="#1e3a5f" stroke-width="1" stroke-dasharray="4,3"/>
+  <line x1="730" y1="52" x2="730" y2="640" stroke="#1e3a5f" stroke-width="1" stroke-dasharray="4,3"/>
+  <line x1="840" y1="52" x2="840" y2="640" stroke="#1e3a5f" stroke-width="1" stroke-dasharray="4,3"/>
+
+  <!-- Actor boxes -->
+  <rect x="20" y="8" width="70" height="36" fill="#1e293b" stroke="#334155" rx="6"/>
+  <text x="55" y="31" text-anchor="middle" font-size="11" font-weight="600" fill="#cbd5e1">Client</text>
+
+  <rect x="115" y="8" width="90" height="36" fill="#0f2942" stroke="#1d4ed8" rx="6"/>
+  <text x="160" y="31" text-anchor="middle" font-size="11" font-weight="600" fill="#93c5fd">APIView</text>
+
+  <rect x="235" y="8" width="110" height="36" fill="#0d2d1a" stroke="#16a34a" rx="6"/>
+  <text x="290" y="31" text-anchor="middle" font-size="11" font-weight="600" fill="#86efac">RouteService</text>
+
+  <rect x="373" y="8" width="94" height="36" fill="#0c1f2e" stroke="#0e7490" rx="6"/>
+  <text x="420" y="27" text-anchor="middle" font-size="10" font-weight="600" fill="#67e8f9">LocationCache</text>
+  <text x="420" y="39" text-anchor="middle" font-size="9" fill="#67e8f9" opacity=".7">(DB)</text>
+
+  <rect x="490" y="8" width="80" height="36" fill="#1a0a2e" stroke="#7c3aed" rx="6"/>
+  <text x="530" y="27" text-anchor="middle" font-size="10" font-weight="600" fill="#e9d5ff">ORS API</text>
+  <text x="530" y="39" text-anchor="middle" font-size="9" fill="#e9d5ff" opacity=".7">geocode+route</text>
+
+  <rect x="590" y="8" width="80" height="36" fill="#0c1f2e" stroke="#0e7490" rx="6"/>
+  <text x="630" y="27" text-anchor="middle" font-size="10" font-weight="600" fill="#22d3ee">PostGIS</text>
+  <text x="630" y="39" text-anchor="middle" font-size="9" fill="#22d3ee" opacity=".7">stations</text>
+
+  <rect x="689" y="8" width="82" height="36" fill="#2a1a0a" stroke="#c2620a" rx="6"/>
+  <text x="730" y="27" text-anchor="middle" font-size="10" font-weight="600" fill="#fdba74">Optimizer</text>
+  <text x="730" y="39" text-anchor="middle" font-size="9" fill="#fdba74" opacity=".7">greedy</text>
+
+  <rect x="800" y="8" width="80" height="36" fill="#0c1f2e" stroke="#0e7490" rx="6"/>
+  <text x="840" y="27" text-anchor="middle" font-size="10" font-weight="600" fill="#67e8f9">DB</text>
+  <text x="840" y="39" text-anchor="middle" font-size="9" fill="#67e8f9" opacity=".7">Result store</text>
+
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#60a5fa"/>
+    </marker>
+    <marker id="arr-ret" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#475569"/>
+    </marker>
+    <marker id="arr-cache" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#fbbf24"/>
+    </marker>
+  </defs>
+
+  <!-- 1. Client → APIView -->
+  <line x1="55" y1="78" x2="152" y2="78" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="104" y="73" text-anchor="middle" font-size="10" fill="#93c5fd">POST /api/v1/fuel-route/</text>
+  <text x="104" y="88" text-anchor="middle" font-size="9" fill="#64748b">{ start, finish, mpg, max_range }</text>
+
+  <!-- 2. APIView → RouteService -->
+  <line x1="160" y1="100" x2="282" y2="100" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="221" y="95" text-anchor="middle" font-size="10" fill="#86efac">build_route_result()</text>
+
+  <!-- alt: geocode start -->
+  <rect x="270" y="112" width="268" height="60" fill="#0f2030" stroke="#334155" stroke-width="1" rx="4"/>
+  <rect x="270" y="112" width="60" height="16" fill="#334155" rx="3"/>
+  <text x="300" y="123" text-anchor="middle" font-size="9" fill="#94a3b8">alt cache miss</text>
+  <line x1="290" y1="132" x2="412" y2="132" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="351" y="127" text-anchor="middle" font-size="9.5" fill="#67e8f9">lookup(SHA256(start))</text>
+  <line x1="420" y1="147" x2="522" y2="147" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arr-cache)"/>
+  <text x="471" y="142" text-anchor="middle" font-size="9.5" fill="#e9d5ff">geocode(start) → Point</text>
+  <line x1="420" y1="162" x2="292" y2="162" stroke="#475569" stroke-width="1" stroke-dasharray="3,2" marker-end="url(#arr-ret)"/>
+  <text x="356" y="158" text-anchor="middle" font-size="9" fill="#64748b">store + return Point</text>
+
+  <!-- alt: geocode finish -->
+  <rect x="270" y="178" width="268" height="60" fill="#0f2030" stroke="#334155" stroke-width="1" rx="4"/>
+  <rect x="270" y="178" width="60" height="16" fill="#334155" rx="3"/>
+  <text x="300" y="189" text-anchor="middle" font-size="9" fill="#94a3b8">alt cache miss</text>
+  <line x1="290" y1="198" x2="412" y2="198" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="351" y="193" text-anchor="middle" font-size="9.5" fill="#67e8f9">lookup(SHA256(finish))</text>
+  <line x1="420" y1="213" x2="522" y2="213" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arr-cache)"/>
+  <text x="471" y="208" text-anchor="middle" font-size="9.5" fill="#e9d5ff">geocode(finish) → Point</text>
+  <line x1="420" y1="228" x2="292" y2="228" stroke="#475569" stroke-width="1" stroke-dasharray="3,2" marker-end="url(#arr-ret)"/>
+  <text x="356" y="224" text-anchor="middle" font-size="9" fill="#64748b">store + return Point</text>
+
+  <!-- alt: route cache miss -->
+  <rect x="270" y="244" width="268" height="60" fill="#0f2030" stroke="#334155" stroke-width="1" rx="4"/>
+  <rect x="270" y="244" width="60" height="16" fill="#334155" rx="3"/>
+  <text x="300" y="255" text-anchor="middle" font-size="9" fill="#94a3b8">alt cache miss</text>
+  <line x1="290" y1="264" x2="412" y2="264" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="351" y="259" text-anchor="middle" font-size="9.5" fill="#67e8f9">lookup(SHA256(route))</text>
+  <line x1="420" y1="279" x2="522" y2="279" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arr-cache)"/>
+  <text x="471" y="274" text-anchor="middle" font-size="9.5" fill="#e9d5ff">directions() → LineString+GeoJSON</text>
+  <line x1="420" y1="294" x2="292" y2="294" stroke="#475569" stroke-width="1" stroke-dasharray="3,2" marker-end="url(#arr-ret)"/>
+  <text x="356" y="290" text-anchor="middle" font-size="9" fill="#64748b">store RouteCache + return</text>
+
+  <!-- PostGIS station match -->
+  <line x1="290" y1="316" x2="622" y2="316" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="456" y="311" text-anchor="middle" font-size="9.5" fill="#22d3ee">match_stations_along_route(geometry)</text>
+  <line x1="630" y1="328" x2="292" y2="328" stroke="#475569" stroke-width="1" stroke-dasharray="3,2" marker-end="url(#arr-ret)"/>
+  <text x="461" y="324" text-anchor="middle" font-size="9" fill="#64748b">MatchedStation[] sorted by mile_marker</text>
+
+  <!-- Optimizer -->
+  <line x1="290" y1="350" x2="722" y2="350" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="506" y="345" text-anchor="middle" font-size="9.5" fill="#fdba74">greedy_fuel_plan(stations, distance, mpg)</text>
+  <line x1="730" y1="362" x2="292" y2="362" stroke="#475569" stroke-width="1" stroke-dasharray="3,2" marker-end="url(#arr-ret)"/>
+  <text x="511" y="358" text-anchor="middle" font-size="9" fill="#64748b">FuelPlan { stops[], total_cost, exhausted_range }</text>
+
+  <!-- Persist result (atomic) -->
+  <rect x="270" y="376" width="580" height="36" fill="#0a1a0f" stroke="#166534" stroke-width="1" rx="4"/>
+  <text x="280" y="391" font-size="9" fill="#4ade80">atomic transaction</text>
+  <line x1="290" y1="394" x2="832" y2="394" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="561" y="389" text-anchor="middle" font-size="9.5" fill="#67e8f9">persist FuelRouteResult + FuelRouteStops</text>
+
+  <!-- Return 201 -->
+  <line x1="290" y1="424" x2="168" y2="424" stroke="#475569" stroke-width="1.5" stroke-dasharray="4,2" marker-end="url(#arr-ret)"/>
+  <text x="229" y="419" text-anchor="middle" font-size="9.5" fill="#94a3b8">FuelRouteResult</text>
+  <line x1="160" y1="438" x2="63" y2="438" stroke="#475569" stroke-width="1.5" stroke-dasharray="4,2" marker-end="url(#arr-ret)"/>
+  <text x="112" y="433" text-anchor="middle" font-size="10" fill="#94a3b8">201 { stops, costs, GeoJSON map }</text>
+
+  <!-- notes -->
+  <rect x="28" y="464" width="248" height="64" fill="#1c1a0a" stroke="#854d0e" rx="5"/>
+  <text x="152" y="480" text-anchor="middle" font-size="10" font-weight="600" fill="#fbbf24">Cache hit shortcuts</text>
+  <text x="152" y="496" text-anchor="middle" font-size="9" fill="#ca8a04">LocationCache hit → skip ORS geocode call</text>
+  <text x="152" y="510" text-anchor="middle" font-size="9" fill="#ca8a04">RouteCache hit → skip ORS directions call</text>
+  <text x="152" y="524" text-anchor="middle" font-size="9" fill="#ca8a04">exhausted_range=True → partial plan returned</text>
+
+  <rect x="290" y="464" width="300" height="48" fill="#0c1f12" stroke="#166534" rx="5"/>
+  <text x="440" y="480" text-anchor="middle" font-size="10" font-weight="600" fill="#4ade80">Background — not in request path</text>
+  <text x="440" y="496" text-anchor="middle" font-size="9" fill="#16a34a">geocode_fuel_stations → Redis (RQ) → rqworker</text>
+  <text x="440" y="510" text-anchor="middle" font-size="9" fill="#16a34a">→ geocode_pending_stations() → update FuelStation</text>
+
+</svg>
+  </div>
+</div>

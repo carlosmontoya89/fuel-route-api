@@ -25,15 +25,16 @@ Use Docker Compose if you want the app and PostGIS running together.
 
 1. Create a root `.env` file from `.env.example`.
 2. Keep `DJANGO_DATABASE_HOST=db` for Docker Compose.
-3. Set `ORS_API_KEY` if you want to geocode stations.
-4. Start the stack.
+3. Keep `REDIS_URL=redis://redis:6379/0` for Docker Compose.
+4. Set `ORS_API_KEY` if you want to geocode stations.
+5. Start the stack.
 
 ```bash
 cp .env.example .env
 docker compose up --build
 ```
 
-The app runs at `http://localhost:8000` and the database is available on the `db` service inside the Compose network.
+The app runs at `http://localhost:8000`, Redis runs on the `redis` service, and PostGIS runs on the `db` service inside the Compose network.
 
 ### Docker Environment Variables
 
@@ -50,6 +51,7 @@ DJANGO_DATABASE_HOST=db
 DJANGO_DATABASE_PORT=5432
 ORS_API_KEY=your_openrouteservice_key
 ORS_BASE_URL=https://api.openrouteservice.org
+REDIS_URL=redis://redis:6379/0
 DEFAULT_FUEL_MPG=10
 DEFAULT_MAX_RANGE_MILES=500
 ```
@@ -59,11 +61,19 @@ DEFAULT_MAX_RANGE_MILES=500
 Run these commands from the repo root for first-time setup:
 
 ```bash
-docker compose up -d db
+docker compose up -d db redis
 docker compose run --rm web python manage.py migrate
 docker compose run --rm web python manage.py import_fuel_prices fuel-prices-for-be-assessment.csv
 docker compose run --rm web python manage.py geocode_fuel_stations
-docker compose up web
+docker compose up --build
+```
+
+The geocoding command now queues background work in Redis. The `worker` service processes that queue automatically when you run `docker compose up`.
+
+To watch the worker:
+
+```bash
+docker compose logs -f worker
 ```
 
 If you need a clean restart:
@@ -112,7 +122,7 @@ DJANGO_SETTINGS_MODULE=config.settings.test .venv/bin/python manage.py check
 ## Core Commands
 
 - `python manage.py import_fuel_prices path/to/fuel-prices.csv`
-- `python manage.py geocode_fuel_stations`
+- `python manage.py geocode_fuel_stations` queues geocoding work for the background worker
 
 ## API
 
