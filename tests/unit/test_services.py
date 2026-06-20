@@ -9,7 +9,8 @@ from django.contrib.gis.geos import Point
 import pytest
 
 from fuel_route.application import route_service as services
-from fuel_route.application.route_service import FuelRouteUpstreamError
+from fuel_route.application.route_service import FuelRouteQuotaExceededError, FuelRouteUpstreamError
+from fuel_route.infrastructure.ors import OpenRouteServiceError
 from fuel_route.domain.station_matching import MatchedStation
 
 
@@ -133,6 +134,26 @@ def test_build_route_result_wraps_upstream_failure(monkeypatch):
     monkeypatch.setattr(services, "geocode_query", lambda query: (_ for _ in ()).throw(LookupError("No geocode result")))
 
     with pytest.raises(FuelRouteUpstreamError, match="No geocode result"):
+        services.build_route_result(start="Dallas, TX", finish="Austin, TX", mpg=10, max_range_miles=500)
+
+
+def test_build_route_result_wraps_quota_exceeded_failure(monkeypatch):
+    monkeypatch.setattr(
+        services,
+        "geocode_query",
+        lambda query: (_ for _ in ()).throw(
+            OpenRouteServiceError(
+                operation="geocode",
+                error_code="quota_exceeded",
+                detail="OpenRouteService quota exceeded while geocoding.",
+                provider_status=403,
+                provider_message="Quota exceeded",
+                retryable=True,
+            )
+        ),
+    )
+
+    with pytest.raises(FuelRouteQuotaExceededError, match="quota exceeded"):
         services.build_route_result(start="Dallas, TX", finish="Austin, TX", mpg=10, max_range_miles=500)
 
 

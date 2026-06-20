@@ -1,77 +1,26 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from decimal import Decimal
 from io import StringIO
 from types import SimpleNamespace
 
-import pytest
-from django.contrib.gis.geos import Point
 from django.core.management import call_command
 
 from fuel_route.management.commands import geocode_fuel_stations as geocode_cmd
 from fuel_route.management.commands import import_fuel_prices as import_cmd
-
-
-@dataclass
-class FakeStation:
-    opis_id: str
-    name: str = "Example Station"
-    address_line_1: str = "123 Main St"
-    address_line_2: str = ""
-    city: str = "Austin"
-    state: str = "TX"
-    postal_code: str = "78701"
-    country_code: str = "US"
-    is_active: bool = True
-    geocode_status: str = "pending"
-    latitude: float | None = None
-    longitude: float | None = None
-    location: Point | None = None
-    geocode_provider: str = ""
-    geocode_confidence: float | None = None
-
-    def save(self, update_fields=None):
-        return None
-
-
-class FakeStationQuerySet:
-    def __init__(self, stations):
-        self._stations = list(stations)
-
-    def filter(self, **kwargs):
-        result = self._stations
-        if "is_active" in kwargs:
-            result = [station for station in result if station.is_active == kwargs["is_active"]]
-        if "location__isnull" in kwargs:
-            expected = kwargs["location__isnull"]
-            result = [station for station in result if (station.location is None) == expected]
-        return FakeStationQuerySet(result)
-
-    def exclude(self, **kwargs):
-        result = self._stations
-        if "geocode_status" in kwargs:
-            result = [station for station in result if station.geocode_status != kwargs["geocode_status"]]
-        return FakeStationQuerySet(result)
-
-    def __getitem__(self, item):
-        return self._stations[item]
-
-    def __iter__(self):
-        return iter(self._stations)
+from fuel_route.management.commands import rqworker as rqworker_cmd
 
 
 def test_import_command_tracks_assessment_csv_headers(tmp_path, monkeypatch):
     csv_path = tmp_path / "fuel.csv"
     csv_path.write_text(
         "\n".join(
-                [
-                    "OPIS Truckstop ID,Truckstop Name,Address,City,State,Rack ID,Retail Price",
-                    '7,WOODSHED OF BIG CABIN,"I-44, EXIT 283 & US-69",Big Cabin,OK,307,3.00733333',
-                    '7,WOODSHED OF BIG CABIN DUP,"I-44, EXIT 283 & US-69",Big Cabin,OK,307,3.10733333',
-                    '9,KWIK TRIP #796,"I-94, EXIT 143 & US-12 & SR-21",Tomah,WI,420,3.28733333',
-                    '20,PILOT TRAVEL CENTER #1243,"I-8, EXIT 119 & SR-85",Gila Bend,AZ,930,not-a-number',
-                    ',MISSING ID,"I-8, EXIT 119 & SR-85",Gila Bend,AZ,930,3.899',
+            [
+                "OPIS Truckstop ID,Truckstop Name,Address,City,State,Rack ID,Retail Price",
+                '7,WOODSHED OF BIG CABIN,"I-44, EXIT 283 & US-69",Big Cabin,OK,307,3.00733333',
+                '7,WOODSHED OF BIG CABIN DUP,"I-44, EXIT 283 & US-69",Big Cabin,OK,307,3.10733333',
+                '9,KWIK TRIP #796,"I-94, EXIT 143 & US-12 & SR-21",Tomah,WI,420,3.28733333',
+                '20,PILOT TRAVEL CENTER #1243,"I-8, EXIT 119 & SR-85",Gila Bend,AZ,930,not-a-number',
+                ',MISSING ID,"I-8, EXIT 119 & SR-85",Gila Bend,AZ,930,3.899',
             ]
         ),
         encoding="utf-8",
@@ -109,47 +58,45 @@ def test_import_command_tracks_assessment_csv_headers(tmp_path, monkeypatch):
     assert len(import_rows) == 2
 
 
-def test_geocode_command_uses_fallback_and_marks_approximate(monkeypatch):
-    station = FakeStation(opis_id="A1")
-    fake_queryset = FakeStationQuerySet([station])
-    queries = []
+def test_geocode_command_enqueues_background_job(monkeypatch):
+    captured = {}
 
-    def fake_geocode(query):
-        queries.append(query)
-        if query == "Example Station, 123 Main St, Austin, TX, 78701, US":
-            raise LookupError("full query failed")
-        if query == "123 Main St, Austin, TX, 78701, US":
-            return Point(-97.7431, 30.2672, srid=4326), {"provider": "openrouteservice", "confidence": 0.66}
-        raise LookupError("unexpected query")
+    def fake_enqueue_geocode_pending_stations(*, limit, retry_failed):
+        captured["limit"] = limit
+        captured["retry_failed"] = retry_failed
+        return SimpleNamespace(id="job-123")
 
-    monkeypatch.setattr(geocode_cmd.FuelStation, "objects", SimpleNamespace(filter=lambda **kwargs: fake_queryset), raising=False)
-    monkeypatch.setattr(geocode_cmd, "geocode_query", fake_geocode)
+    monkeypatch.setattr(geocode_cmd, "enqueue_geocode_pending_stations", fake_enqueue_geocode_pending_stations)
 
     out = StringIO()
-    call_command("geocode_fuel_stations", stdout=out)
+    call_command("geocode_fuel_stations", limit=5, retry_failed=True, stdout=out)
 
-    assert station.geocode_status == "approximate"
-    assert station.is_active is True
-    assert station.location is not None
-    assert queries[:2] == [
-        "Example Station, 123 Main St, Austin, TX, 78701, US",
-        "123 Main St, Austin, TX, 78701, US",
-    ]
+    assert captured == {"limit": 5, "retry_failed": True}
+    assert "queued=job-123" in out.getvalue()
 
 
-def test_geocode_command_marks_failed_station_inactive(monkeypatch):
-    station = FakeStation(opis_id="A1")
-    fake_queryset = FakeStationQuerySet([station])
+def test_rqworker_command_starts_worker(monkeypatch):
+    captured = {}
 
-    def always_fail(query):
-        raise LookupError("no result")
+    class FakeQueue:
+        def __init__(self, name, connection):
+            self.name = name
+            self.connection = connection
 
-    monkeypatch.setattr(geocode_cmd.FuelStation, "objects", SimpleNamespace(filter=lambda **kwargs: fake_queryset), raising=False)
-    monkeypatch.setattr(geocode_cmd, "geocode_query", always_fail)
+    class FakeWorker:
+        def __init__(self, queues, connection):
+            captured["queues"] = queues
+            captured["connection"] = connection
 
-    err = StringIO()
-    call_command("geocode_fuel_stations", stderr=err)
+        def work(self):
+            captured["worked"] = True
 
-    assert station.geocode_status == "failed"
-    assert station.is_active is False
-    assert "Unable to geocode" in err.getvalue()
+    monkeypatch.setattr(rqworker_cmd, "redis_connection", lambda: "redis-connection")
+    monkeypatch.setattr(rqworker_cmd, "Queue", FakeQueue)
+    monkeypatch.setattr(rqworker_cmd, "Worker", FakeWorker)
+
+    call_command("rqworker")
+
+    assert captured["worked"] is True
+    assert [queue.name for queue in captured["queues"]] == ["default"]
+    assert captured["connection"] == "redis-connection"

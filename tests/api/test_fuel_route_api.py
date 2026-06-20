@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from decimal import Decimal
 from types import SimpleNamespace
@@ -9,7 +10,7 @@ import pytest
 from django.test import Client
 
 from fuel_route.api import views
-from fuel_route.application.route_service import FuelRouteUpstreamError
+from fuel_route.application.route_service import FuelRouteQuotaExceededError, FuelRouteUpstreamError
 
 
 @dataclass
@@ -121,33 +122,62 @@ def test_get_fuel_route_geojson(monkeypatch):
     assert response.json()["type"] == "FeatureCollection"
 
 
-def test_post_fuel_route_returns_503_on_planning_failure(monkeypatch):
+def test_post_fuel_route_returns_422_on_planning_failure(monkeypatch, caplog):
     def raise_error(**kwargs):
         raise views.FuelRoutePlanningError("planner unavailable")
 
     monkeypatch.setattr(views, "build_route_result", raise_error)
 
-    response = Client().post(
-        "/api/v1/fuel-route/",
-        data={"start": "Dallas, TX", "finish": "Austin, TX"},
-        content_type="application/json",
-    )
+    with caplog.at_level(logging.WARNING, logger="config.exception_handler"):
+        response = Client().post(
+            "/api/v1/fuel-route/",
+            data={"start": "Dallas, TX", "finish": "Austin, TX"},
+            content_type="application/json",
+        )
 
-    assert response.status_code == 503
+    assert response.status_code == 422
     assert response.json()["detail"] == "planner unavailable"
+    assert any(record.getMessage() == "api_exception" and getattr(record, "exception_type", "") == "FuelRoutePlanningError" for record in caplog.records)
 
 
-def test_post_fuel_route_returns_503_on_upstream_failure(monkeypatch):
+def test_post_fuel_route_returns_502_on_upstream_failure(monkeypatch, caplog):
     def raise_error(**kwargs):
         raise FuelRouteUpstreamError("provider unavailable")
 
     monkeypatch.setattr(views, "build_route_result", raise_error)
 
-    response = Client().post(
-        "/api/v1/fuel-route/",
-        data={"start": "Dallas, TX", "finish": "Austin, TX"},
-        content_type="application/json",
-    )
+    with caplog.at_level(logging.ERROR, logger="config.exception_handler"):
+        response = Client().post(
+            "/api/v1/fuel-route/",
+            data={"start": "Dallas, TX", "finish": "Austin, TX"},
+            content_type="application/json",
+        )
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == "provider unavailable"
+    assert any(record.getMessage() == "api_exception" and getattr(record, "exception_type", "") == "FuelRouteUpstreamError" for record in caplog.records)
+
+
+def test_post_fuel_route_returns_503_on_quota_exceeded(monkeypatch, caplog):
+    def raise_error(**kwargs):
+        raise FuelRouteQuotaExceededError(
+            "OpenRouteService quota exceeded while geocoding.",
+            provider_status=403,
+            provider_message="Quota exceeded",
+            operation="geocode",
+            error_code="quota_exceeded",
+            retryable=True,
+        )
+
+    monkeypatch.setattr(views, "build_route_result", raise_error)
+
+    with caplog.at_level(logging.WARNING, logger="config.exception_handler"):
+        response = Client().post(
+            "/api/v1/fuel-route/",
+            data={"start": "Dallas, TX", "finish": "Austin, TX"},
+            content_type="application/json",
+        )
 
     assert response.status_code == 503
-    assert response.json()["detail"] == "provider unavailable"
+    assert "quota exceeded" in response.json()["detail"].lower()
+    assert any(getattr(record, "provider_status", None) == 403 for record in caplog.records)

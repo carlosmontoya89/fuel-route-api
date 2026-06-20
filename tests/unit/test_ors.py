@@ -5,10 +5,10 @@ from openrouteservice import exceptions as ors_exceptions
 from fuel_route.infrastructure import ors
 
 
-def test_geocoder_wraps_provider_error(monkeypatch):
+def test_geocoder_classifies_quota_exceeded(monkeypatch):
     class FakeClient:
         def pelias_search(self, text):
-            raise ors_exceptions.ApiError(503, "down")
+            raise ors_exceptions.ApiError(403, "Quota exceeded")
 
     monkeypatch.setattr(ors.openrouteservice, "Client", lambda **kwargs: FakeClient())
 
@@ -17,9 +17,55 @@ def test_geocoder_wraps_provider_error(monkeypatch):
     try:
         geocoder.geocode("Austin, TX")
         raised = False
-    except RuntimeError as exc:
+    except ors.OpenRouteServiceError as exc:
         raised = True
-        assert "Geocoding request failed" in str(exc)
+        assert exc.error_code == "quota_exceeded"
+        assert exc.provider_status == 403
+        assert exc.retryable is True
+        assert "quota exceeded" in str(exc).lower()
+
+    assert raised is True
+
+
+def test_geocoder_classifies_authentication_failure(monkeypatch):
+    class FakeClient:
+        def pelias_search(self, text):
+            raise ors_exceptions.ApiError(401, "Invalid API key")
+
+    monkeypatch.setattr(ors.openrouteservice, "Client", lambda **kwargs: FakeClient())
+
+    geocoder = ors.OpenRouteServiceGeocoder(api_key="test-key")
+
+    try:
+        geocoder.geocode("Austin, TX")
+        raised = False
+    except ors.OpenRouteServiceError as exc:
+        raised = True
+        assert exc.error_code == "authentication_failed"
+        assert exc.provider_status == 401
+        assert exc.retryable is False
+        assert "authentication failed" in str(exc).lower()
+
+    assert raised is True
+
+
+def test_geocoder_classifies_timeout(monkeypatch):
+    class FakeClient:
+        def pelias_search(self, text):
+            raise ors_exceptions.Timeout()
+
+    monkeypatch.setattr(ors.openrouteservice, "Client", lambda **kwargs: FakeClient())
+
+    geocoder = ors.OpenRouteServiceGeocoder(api_key="test-key")
+
+    try:
+        geocoder.geocode("Austin, TX")
+        raised = False
+    except ors.OpenRouteServiceError as exc:
+        raised = True
+        assert exc.error_code == "timeout"
+        assert exc.retryable is True
+        assert "timed out" in str(exc).lower()
 
     assert raised is True
 
@@ -43,10 +89,10 @@ def test_geocoder_rejects_malformed_payload(monkeypatch):
     assert raised is True
 
 
-def test_router_wraps_provider_error(monkeypatch):
+def test_router_classifies_http_error(monkeypatch):
     class FakeClient:
         def directions(self, **kwargs):
-            raise ors_exceptions.Timeout()
+            raise ors_exceptions.HTTPError(503)
 
     monkeypatch.setattr(ors.openrouteservice, "Client", lambda **kwargs: FakeClient())
 
@@ -55,9 +101,11 @@ def test_router_wraps_provider_error(monkeypatch):
     try:
         router.route((0.0, 0.0), (1.0, 1.0))
         raised = False
-    except RuntimeError as exc:
+    except ors.OpenRouteServiceError as exc:
         raised = True
-        assert "Routing request failed" in str(exc)
+        assert exc.error_code == "upstream_error"
+        assert exc.provider_status == 503
+        assert "HTTP 503" in str(exc)
 
     assert raised is True
 
