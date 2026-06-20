@@ -102,12 +102,14 @@ REST_FRAMEWORK = {
     "DEFAULT_PARSER_CLASSES": [
         "rest_framework.parsers.JSONParser",
     ],
+    "EXCEPTION_HANDLER": "config.exception_handler.custom_exception_handler",
 }
 
 DEFAULT_FUEL_MPG = float(os.environ.get("DEFAULT_FUEL_MPG", "10"))
 DEFAULT_MAX_RANGE_MILES = float(os.environ.get("DEFAULT_MAX_RANGE_MILES", "500"))
 ORS_API_KEY = os.environ.get("ORS_API_KEY", "")
 ORS_BASE_URL = os.environ.get("ORS_BASE_URL", "https://api.openrouteservice.org")
+REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
 
 LOGGING = {
     "version": 1,
@@ -124,4 +126,18 @@ LOGGING = {
         }
     },
     "root": {"handlers": ["console"], "level": "INFO"},
+    "loggers": {
+        "django.request": {
+            "level": "INFO",
+            "propagate": True,
+        },
+        "fuel_route": {
+            "level": "INFO",
+            "propagate": True,
+        },
+        "config.exception_handler": {
+            "level": "INFO",
+            "propagate": True,
+        },
+    },
 }
